@@ -29,10 +29,10 @@
   "dependencies": {
     "@actions/core": "^3.0.1",
     "@actions/github": "^9.1.1",
-    "@slack/webhook": "^8.0.2",
+    "@slack/webhook": "^8.1.0",
     "adm-zip": "^0.6.1",
     "fast-glob": "^3.3.3",
-    "fast-xml-parser": "^5.12.0"
+    "fast-xml-parser": "^5.12.1"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
