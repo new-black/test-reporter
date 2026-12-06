@@ -28868,8 +28868,8 @@ var require_package = __commonJS({
   "node_modules/@slack/webhook/package.json"(exports2, module2) {
     module2.exports = {
       name: "@slack/webhook",
-      version: "8.0.2",
-      description: "Official library for using the Slack Platform's Incoming Webhooks",
+      version: "8.1.0",
+      description: "Official library for using webhooks on the Slack Platform",
       author: "Slack Technologies, LLC",
       license: "MIT",
       keywords: [
@@ -28909,7 +28909,8 @@ var require_package = __commonJS({
         "test:coverage": "npm run build && node --experimental-test-coverage --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=lcov.info --test-reporter=junit --test-reporter-destination=test-results.xml --import tsx --test src/IncomingWebhook.test.ts src/WebhookTrigger.test.ts src/instrument.test.ts src/retry-policies.test.ts"
       },
       dependencies: {
-        "@slack/types": "^3.1.0",
+        "@slack/logger": "^5.0.0",
+        "@slack/types": "^3.3.1",
         "@types/node": ">=20",
         "@types/retry": "0.12.5",
         "p-retry": "^4.6.2",
@@ -28983,6 +28984,134 @@ var require_instrument = __commonJS({
   }
 });
 
+// node_modules/@slack/logger/dist/index.js
+var require_dist = __commonJS({
+  "node_modules/@slack/logger/dist/index.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.ConsoleLogger = exports2.LogLevel = void 0;
+    var LogLevel;
+    (function(LogLevel2) {
+      LogLevel2["ERROR"] = "error";
+      LogLevel2["WARN"] = "warn";
+      LogLevel2["INFO"] = "info";
+      LogLevel2["DEBUG"] = "debug";
+    })(LogLevel || (exports2.LogLevel = LogLevel = {}));
+    var ConsoleLogger = class _ConsoleLogger {
+      /** Setting for level */
+      level;
+      /** Name */
+      name;
+      /** Map of labels for each log level */
+      static labels = (() => {
+        const entries = Object.entries(LogLevel);
+        const map = entries.map(([key, value]) => [value, `[${key}] `]);
+        return new Map(map);
+      })();
+      /** Map of severity as comparable numbers for each log level */
+      static severity = {
+        [LogLevel.ERROR]: 400,
+        [LogLevel.WARN]: 300,
+        [LogLevel.INFO]: 200,
+        [LogLevel.DEBUG]: 100
+      };
+      constructor() {
+        this.level = LogLevel.INFO;
+        this.name = "";
+      }
+      getLevel() {
+        return this.level;
+      }
+      /**
+       * Sets the instance's log level so that only messages which are equal or more severe are output to the console.
+       */
+      setLevel(level) {
+        this.level = level;
+      }
+      /**
+       * Set the instance's name, which will appear on each log line before the message.
+       */
+      setName(name) {
+        this.name = name;
+      }
+      /**
+       * Log a debug message
+       */
+      // biome-ignore lint/suspicious/noExplicitAny: can log anything
+      debug(...msg) {
+        if (_ConsoleLogger.isMoreOrEqualSevere(LogLevel.DEBUG, this.level)) {
+          console.debug(_ConsoleLogger.labels.get(LogLevel.DEBUG), this.name, ...msg);
+        }
+      }
+      /**
+       * Log an info message
+       */
+      // biome-ignore lint/suspicious/noExplicitAny: can log anything
+      info(...msg) {
+        if (_ConsoleLogger.isMoreOrEqualSevere(LogLevel.INFO, this.level)) {
+          console.info(_ConsoleLogger.labels.get(LogLevel.INFO), this.name, ...msg);
+        }
+      }
+      /**
+       * Log a warning message
+       */
+      // biome-ignore lint/suspicious/noExplicitAny: can log anything
+      warn(...msg) {
+        if (_ConsoleLogger.isMoreOrEqualSevere(LogLevel.WARN, this.level)) {
+          console.warn(_ConsoleLogger.labels.get(LogLevel.WARN), this.name, ...msg);
+        }
+      }
+      /**
+       * Log an error message
+       */
+      // biome-ignore lint/suspicious/noExplicitAny: can log anything
+      error(...msg) {
+        if (_ConsoleLogger.isMoreOrEqualSevere(LogLevel.ERROR, this.level)) {
+          console.error(_ConsoleLogger.labels.get(LogLevel.ERROR), this.name, ...msg);
+        }
+      }
+      /**
+       * Helper to compare two log levels and determine if a is equal or more severe than b
+       */
+      static isMoreOrEqualSevere(a, b) {
+        return _ConsoleLogger.severity[a] >= _ConsoleLogger.severity[b];
+      }
+    };
+    exports2.ConsoleLogger = ConsoleLogger;
+  }
+});
+
+// node_modules/@slack/webhook/dist/logger.js
+var require_logger = __commonJS({
+  "node_modules/@slack/webhook/dist/logger.js"(exports2) {
+    "use strict";
+    Object.defineProperty(exports2, "__esModule", { value: true });
+    exports2.LogLevel = void 0;
+    exports2.getLogger = getLogger;
+    var logger_1 = require_dist();
+    var logger_2 = require_dist();
+    Object.defineProperty(exports2, "LogLevel", { enumerable: true, get: function() {
+      return logger_2.LogLevel;
+    } });
+    var instanceCount = 0;
+    function getLogger(name, level, existingLogger) {
+      const instanceId = instanceCount;
+      instanceCount += 1;
+      const logger = (() => {
+        if (existingLogger !== void 0) {
+          return existingLogger;
+        }
+        return new logger_1.ConsoleLogger();
+      })();
+      logger.setName(`webhook:${name}:${instanceId}`);
+      if (level !== void 0) {
+        logger.setLevel(level);
+      }
+      return logger;
+    }
+  }
+});
+
 // node_modules/@slack/webhook/dist/IncomingWebhook.js
 var require_IncomingWebhook = __commonJS({
   "node_modules/@slack/webhook/dist/IncomingWebhook.js"(exports2) {
@@ -29029,6 +29158,7 @@ var require_IncomingWebhook = __commonJS({
     var p_retry_1 = __importStar(require_p_retry());
     var errors_1 = require_errors3();
     var instrument_1 = require_instrument();
+    var logger_1 = require_logger();
     var IncomingWebhook2 = class {
       /**
        * The webhook URL
@@ -29054,6 +29184,7 @@ var require_IncomingWebhook = __commonJS({
        * Retry policy applied to each send. Defaults to no retries.
        */
       retryConfig;
+      logger;
       constructor(url, defaults2 = {
         timeout: 0
       }) {
@@ -29067,8 +29198,14 @@ var require_IncomingWebhook = __commonJS({
         this.headers = {
           "User-Agent": (0, instrument_1.getUserAgent)()
         };
-        const { fetch: _fetch, timeout: _timeout, retryConfig: _retryConfig, ...messageDefaults } = defaults2;
-        this.defaults = messageDefaults;
+        this.logger = defaults2.logger ?? (0, logger_1.getLogger)("IncomingWebhook", defaults2.logLevel ?? logger_1.LogLevel.INFO);
+        if (defaults2.logger !== void 0 && defaults2.logLevel !== void 0) {
+          this.logger.warn("The logLevel given to IncomingWebhook was ignored as you also gave logger");
+        }
+        if (url.includes("/triggers/")) {
+          this.logger.warn('This URL looks like a webhook trigger (contains "/triggers/"). Consider using WebhookTrigger instead of IncomingWebhook.');
+        }
+        this.defaults = defaults2;
       }
       /**
        * Send a notification to a conversation
@@ -29081,16 +29218,17 @@ var require_IncomingWebhook = __commonJS({
         } else {
           payload = Object.assign(payload, message);
         }
+        const { fetch: fetchFn = this.fetchFn, timeout = this.timeout, retryConfig = this.retryConfig, logger: _logger, logLevel: _logLevel, ...messagePayload } = payload;
         return (0, p_retry_1.default)(async () => {
-          const signal = this.timeout > 0 ? AbortSignal.timeout(this.timeout) : void 0;
+          const signal = timeout > 0 ? AbortSignal.timeout(timeout) : void 0;
           try {
-            const response = await this.fetchFn(this.url, {
+            const response = await fetchFn(this.url, {
               method: "POST",
               headers: {
                 ...this.headers,
                 "Content-Type": "application/json"
               },
-              body: JSON.stringify(payload),
+              body: JSON.stringify(messagePayload),
               redirect: "error",
               signal
             });
@@ -29106,7 +29244,7 @@ var require_IncomingWebhook = __commonJS({
             }
             throw new errors_1.IncomingWebhookRequestError(error2 instanceof Error ? error2 : new Error(String(error2)));
           }
-        }, this.retryConfig);
+        }, retryConfig);
       }
       /**
        * Processes an HTTP response into an IncomingWebhookResult.
@@ -29195,6 +29333,7 @@ var require_WebhookTrigger = __commonJS({
     var p_retry_1 = __importStar(require_p_retry());
     var errors_1 = require_errors3();
     var instrument_1 = require_instrument();
+    var logger_1 = require_logger();
     var WebhookTrigger = class {
       /**
        * The webhook trigger URL
@@ -29216,6 +29355,7 @@ var require_WebhookTrigger = __commonJS({
        * Retry policy applied to each send. Defaults to no retries.
        */
       retryConfig;
+      logger;
       constructor(url, defaults2 = {
         timeout: 0
       }) {
@@ -29229,6 +29369,13 @@ var require_WebhookTrigger = __commonJS({
         this.headers = {
           "User-Agent": (0, instrument_1.getUserAgent)()
         };
+        this.logger = defaults2.logger ?? (0, logger_1.getLogger)("WebhookTrigger", defaults2.logLevel ?? logger_1.LogLevel.INFO);
+        if (defaults2.logger !== void 0 && defaults2.logLevel !== void 0) {
+          this.logger.warn("The logLevel given to WebhookTrigger was ignored as you also gave logger");
+        }
+        if (url.includes("/services/")) {
+          this.logger.warn('This URL looks like an incoming webhook (contains "/services/"). Consider using IncomingWebhook instead of WebhookTrigger.');
+        }
       }
       /**
        * Send a payload to the webhook trigger
@@ -29279,14 +29426,14 @@ var require_WebhookTrigger = __commonJS({
 });
 
 // node_modules/@slack/webhook/dist/index.js
-var require_dist = __commonJS({
+var require_dist2 = __commonJS({
   "node_modules/@slack/webhook/dist/index.js"(exports2) {
     "use strict";
     var __importDefault = exports2 && exports2.__importDefault || function(mod) {
       return mod && mod.__esModule ? mod : { "default": mod };
     };
     Object.defineProperty(exports2, "__esModule", { value: true });
-    exports2.WebhookTrigger = exports2.retryPolicies = exports2.addAppMetadata = exports2.IncomingWebhook = exports2.WebhookTriggerRequestError = exports2.WebhookTriggerHTTPError = exports2.SlackWebhookError = exports2.IncomingWebhookRequestError = exports2.IncomingWebhookHTTPError = exports2.ErrorCode = void 0;
+    exports2.WebhookTrigger = exports2.retryPolicies = exports2.LogLevel = exports2.addAppMetadata = exports2.IncomingWebhook = exports2.WebhookTriggerRequestError = exports2.WebhookTriggerHTTPError = exports2.SlackWebhookError = exports2.IncomingWebhookRequestError = exports2.IncomingWebhookHTTPError = exports2.ErrorCode = void 0;
     var errors_1 = require_errors3();
     Object.defineProperty(exports2, "ErrorCode", { enumerable: true, get: function() {
       return errors_1.ErrorCode;
@@ -29313,6 +29460,10 @@ var require_dist = __commonJS({
     var instrument_1 = require_instrument();
     Object.defineProperty(exports2, "addAppMetadata", { enumerable: true, get: function() {
       return instrument_1.addAppMetadata;
+    } });
+    var logger_1 = require_logger();
+    Object.defineProperty(exports2, "LogLevel", { enumerable: true, get: function() {
+      return logger_1.LogLevel;
     } });
     var retry_policies_1 = require_retry_policies();
     Object.defineProperty(exports2, "retryPolicies", { enumerable: true, get: function() {
@@ -34812,7 +34963,7 @@ function scanAttributeTokens(attrStr) {
     while (i < len && isWhiteSpace(attrStr[i])) i++;
     if (i >= len) break;
     if (attrStr[i] === "=") {
-      i = tokenStart + 1;
+      i++;
       continue;
     }
     const leadingWs = attrStr.slice(tokenStart, i);
@@ -35608,6 +35759,7 @@ var nameStartChar10 = ":A-Za-z_\xC0-\xD6\xD8-\xF6\xF8-\u02FF\u0370-\u037D\u037F-
 var nameChar10 = nameStartChar10 + "\\-\\.\\d\xB7\u0300-\u036F\u203F-\u2040";
 var nameStartChar11 = ":A-Za-z_\xC0-\u02FF\u0370-\u037D\u037F-\u0486\u0488-\u1FFF\u200C-\u200D\u2070-\u218F\u2C00-\u2FEF\u3001-\uD7FF\uF900-\uFDCF\uFDF0-\uFFFD\u{10000}-\u{EFFFF}";
 var nameChar11 = nameStartChar11 + "\\-\\.\\d\xB7\u0300-\u036F\u0487\u203F-\u2040";
+var XML_WS = "\\x20\\x09\\x0D\\x0A";
 var buildRegexes = (startChar, char, flags = "") => {
   const ncStart = startChar.replace(":", "");
   const ncChar = char.replace(":", "");
@@ -35617,7 +35769,7 @@ var buildRegexes = (startChar, char, flags = "") => {
     ncName: new RegExp(`^${ncNamePat}$`, flags),
     qName: new RegExp(`^${ncNamePat}(?::${ncNamePat})?$`, flags),
     nmToken: new RegExp(`^[${char}]+$`, flags),
-    nmTokens: new RegExp(`^[${char}]+(?:\\s+[${char}]+)*$`, flags)
+    nmTokens: new RegExp(`^[${char}]+(?:[${XML_WS}]+[${char}]+)*$`, flags)
   };
 };
 var regexes10 = buildRegexes(nameStartChar10, nameChar10);
@@ -35629,7 +35781,7 @@ var getRegexes = (xmlVersion = "1.0", asciiOnly = false) => {
   if (asciiOnly) return regexesAscii;
   return xmlVersion === "1.1" ? regexes11 : regexes10;
 };
-var qName = (str, { xmlVersion = "1.0", asciiOnly = false } = {}) => getRegexes(xmlVersion, asciiOnly).qName.test(str);
+var qName = (str, { xmlVersion = "1.0", asciiOnly = false } = {}) => typeof str === "string" && getRegexes(xmlVersion, asciiOnly).qName.test(str);
 
 // node_modules/fast-xml-parser/src/xmlparser/DocTypeReader.js
 var DocTypeReader = class {
@@ -38032,7 +38184,10 @@ function resolveNameSpace(tagname) {
   }
   return tagname;
 }
-var attrsRegx = new RegExp(`([^\\s=]+)\\s*(=\\s*(['"])([\\s\\S]*?)\\3)?`, "gm");
+var attrsRegx = /([^\s=]+)\s*(=\s*(?:"([^"]*)"|'([^']*)'))?/gm;
+function attrValue(match) {
+  return match[3] !== void 0 ? match[3] : match[4];
+}
 function buildAttributesMap(attrStr, jPath, tagName, force = false) {
   const options = this.options;
   if (force === true || options.ignoreAttributes !== true && typeof attrStr === "string") {
@@ -38044,7 +38199,7 @@ function buildAttributesMap(attrStr, jPath, tagName, force = false) {
     const rawAttrsForMatcher = {};
     for (let i = 0; i < len; i++) {
       const attrName = this.resolveNameSpace(matches[i][1]);
-      const oldVal = matches[i][4];
+      const oldVal = attrValue(matches[i]);
       if (attrName.length && oldVal !== void 0) {
         let val = oldVal;
         if (options.trimValues) val = val.trim();
@@ -38068,7 +38223,7 @@ function buildAttributesMap(attrStr, jPath, tagName, force = false) {
           aName = options.transformAttributeName(aName);
         }
         aName = sanitizeName(aName, options);
-        if (matches[i][4] !== void 0) {
+        if (attrValue(matches[i]) !== void 0) {
           const oldVal = processedVals[i];
           const newVal = options.attributeValueProcessor(attrName, oldVal, jPathStr);
           if (newVal === null || newVal === void 0) {
@@ -38384,7 +38539,6 @@ function isItStopNode() {
   return this.matcher.matchesAny(this.stopNodeExpressionsSet);
 }
 function tagExpWithClosingIndex(xmlData, i, closingChar = ">") {
-  let attrBoundary = 0;
   const len = xmlData.length;
   const closeCode0 = closingChar.charCodeAt(0);
   const closeCode1 = closingChar.length > 1 ? closingChar.charCodeAt(1) : -1;
@@ -38392,10 +38546,9 @@ function tagExpWithClosingIndex(xmlData, i, closingChar = ">") {
   let segmentStart = i;
   for (let index = i; index < len; index++) {
     const code = xmlData.charCodeAt(index);
-    if (attrBoundary) {
-      if (code === attrBoundary) attrBoundary = 0;
-    } else if (code === 34 || code === 39) {
-      attrBoundary = code;
+    if (code === 34 || code === 39) {
+      index = xmlData.indexOf(xmlData[index], index + 1);
+      if (index === -1) return;
     } else if (code === closeCode0) {
       if (closeCode1 !== -1) {
         if (xmlData.charCodeAt(index + 1) === closeCode1) {
@@ -38406,7 +38559,7 @@ function tagExpWithClosingIndex(xmlData, i, closingChar = ">") {
         result += xmlData.substring(segmentStart, index);
         return { data: result, index };
       }
-    } else if (code === 9 && !attrBoundary) {
+    } else if (code === 9) {
       result += xmlData.substring(segmentStart, index) + " ";
       segmentStart = index + 1;
     }
@@ -38949,7 +39102,7 @@ async function withRetry(fn, options = {}) {
 }
 
 // src/main.ts
-var import_webhook = __toESM(require_dist());
+var import_webhook = __toESM(require_dist2());
 var import_fs3 = __toESM(require("fs"));
 var import_path4 = __toESM(require("path"));
 var import_process = require("process");
